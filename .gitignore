@@ -1,0 +1,30 @@
+# ============================================================
+# .gitignore — Files that should NEVER be pushed to GitHub
+# ============================================================
+
+# Terraform state files
+# These contain the current state of your infrastructure.
+# They can contain sensitive data like IP addresses and resource IDs.
+# They are also auto-generated — Terraform recreates them on each run.
+*.tfstate
+*.tfstate.backup
+
+# Terraform working directory
+# Created when you run `terraform init`
+# Contains downloaded provider plugins — large binary files, not needed in git
+.terraform/
+
+# Variable override files
+# If you create terraform.tfvars to store personal values, keep it out of git
+terraform.tfvars
+*.tfvars
+
+# Crash logs
+crash.log
+crash.*.log
+
+# SSH keys — just in case
+*.pem
+*.key
+id_rsa
+id_rsa.pub

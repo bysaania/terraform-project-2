@@ -1,0 +1,151 @@
+# ============================================================
+# alternate/main-modern-sg-style.tf.example
+#
+# This is a REFERENCE FILE — it is NOT live Terraform config.
+# The .tf.example extension means Terraform will never auto-load
+# this file, so it cannot conflict with the real main.tf.
+#
+# This shows the MODERN, HashiCorp-recommended way to define
+# security group rules: as separate resources, instead of nested
+# ingress/egress blocks inside one aws_security_group resource.
+#
+# Compare this file to ../main.tf to see both styles side by side.
+# Everything else (provider, key pair, EC2 instance) is identical —
+# only the Security Group section has changed.
+#
+# To actually run this version: copy this file into a SEPARATE
+# project folder (with its own variables.tf and outputs.tf), rename
+# it to main.tf, and run terraform init/apply from there. Do not
+# rename it to main.tf inside this project — it duplicates resource
+# names already defined in the real main.tf and will fail.
+# ============================================================
+
+
+# ---- 1. Required Providers --------------------------------------
+
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+  }
+}
+
+
+# ---- 2. Provider Configuration -----------------------------------
+
+provider "aws" {
+  region = var.aws_region
+}
+
+
+# ---- 3. SSH Key Pair -------------------------------------------
+
+resource "aws_key_pair" "terraform_key" {
+  key_name   = "terraform-project-2-key"
+  public_key = file(var.public_key_path)
+
+  tags = {
+    Name    = "terraform-project-2-key"
+    Project = "terraform-project-2"
+  }
+}
+
+
+# ---- 4. Security Group (MODERN STYLE) ----------------------------
+#
+# OLD WAY (what's in main.tf):
+#   One resource block, with ingress/egress rules nested INSIDE it.
+#   Simple to read, but all rules live and die together as one unit.
+#
+# NEW WAY (this file):
+#   The security group itself is just a "container" with no rules.
+#   Each individual rule is its OWN resource, linked back to the
+#   security group by its ID.
+#
+# Why this is now recommended:
+#   - Each rule can be added/removed/changed independently in
+#     `terraform plan` without touching the whole security group
+#   - Avoids a known Terraform issue where mixing inline rules with
+#     separately-managed rules can cause state to get out of sync
+#   - Easier to read in large configs with many rules
+#
+# The container — just a name and a description, no rules attached
+
+
+# AWS's newer provider gives you two distinct resource types.
+# The word ingress/egree is the distinction in the names below
+
+# aws_vpc_security_group_ingress_rule   ← always means INBOUND
+# aws_vpc_security_group_egress_rule    ← always means OUTBOUND
+
+
+
+
+resource "aws_security_group" "terraform_sg" {
+  name        = "terraform-project-2-sg"
+  description = "Allow SSH and HTTP inbound, all outbound"
+
+  tags = {
+    Name    = "terraform-project-2-sg"
+    Project = "terraform-project-2"
+  }
+}
+
+# Rule 1: Allow SSH (port 22) inbound from anywhere
+# This is its own resource, separate from the security group above.
+# security_group_id links it back to which group it belongs to.
+
+resource "aws_vpc_security_group_ingress_rule" "ssh" {
+  security_group_id = aws_security_group.terraform_sg.id
+
+  description = "SSH from anywhere"
+  cidr_ipv4   = "0.0.0.0/0"
+  from_port   = 22
+  to_port     = 22
+  ip_protocol = "tcp"
+}
+
+# Rule 2: Allow HTTP (port 80) inbound from anywhere
+
+resource "aws_vpc_security_group_ingress_rule" "http" {
+  security_group_id = aws_security_group.terraform_sg.id
+
+  description = "HTTP from anywhere"
+  cidr_ipv4   = "0.0.0.0/0"
+  from_port   = 80
+  to_port     = 80
+  ip_protocol = "tcp"
+}
+
+# Rule 3: Allow ALL outbound traffic
+# Note: ip_protocol = "-1" means "all protocols", and when protocol
+# is "-1", from_port/to_port are omitted entirely (not set to 0)
+
+resource "aws_vpc_security_group_egress_rule" "all_outbound" {
+  security_group_id = aws_security_group.terraform_sg.id
+
+  description = "Allow all outbound traffic"
+  cidr_ipv4   = "0.0.0.0/0"
+  ip_protocol = "-1"
+}
+
+
+# ---- 5. EC2 Instance -------------------------------------------
+# Identical to main.tf — note that vpc_security_group_ids still
+# just references the security group's ID. The instance doesn't
+# need to know or care whether the rules were defined inline or
+# as separate resources — that distinction is invisible from here.
+
+resource "aws_instance" "web" {
+  ami                    = var.ami_id
+  instance_type          = var.instance_type
+  key_name               = aws_key_pair.terraform_key.key_name
+  vpc_security_group_ids = [aws_security_group.terraform_sg.id]
+
+  tags = {
+    Name    = "terraform-project-2"
+    Project = "terraform-project-2"
+  }
+}
